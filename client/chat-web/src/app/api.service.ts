@@ -17,14 +17,15 @@ export class ApiService {
     else this.base = `${loc.protocol}//${loc.hostname}:8080`;
   }
 
-  async register(username: string, password: string, ipv4: string) {
-    const r = await fetch(`${this.base}/api/auth/register`, {method: 'POST', headers: this.headers(), body: JSON.stringify({username, password, ipv4})});
+  async register(username: string, password: string/*, ipv4: string*/) {
+    const r = await fetch(`${this.base}/api/auth/register`, {method: 'POST', headers: this.headers(), body: JSON.stringify({username, password/*, ipv4*/})});
     if (!r.ok) throw new Error('Registro falló');
   }
 
-  async login(username: string, password: string, ipv4?: string): Promise<LoginRes> {
+  // async login(username: string, password: string, ipv4?: string): Promise<LoginRes> {
+      async login(username: string, password: string): Promise<LoginRes> {
     const body: any = {username, password};
-    if (ipv4 && ipv4.trim()) body.ipv4 = ipv4.trim();
+    //if (ipv4 && ipv4.trim()) body.ipv4 = ipv4.trim();
     const r = await fetch(`${this.base}/api/auth/login`, {method: 'POST', headers: this.headers(), body: JSON.stringify(body)});
     if (!r.ok) throw new Error('Login falló');
     const data = await r.json();

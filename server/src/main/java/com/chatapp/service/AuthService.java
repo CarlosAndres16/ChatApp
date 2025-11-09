@@ -36,7 +36,7 @@ public class AuthService {
     }
 
     @Transactional
-    public Optional<String> login(String username, String rawPassword, String ipv4) {
+    public Optional<String> login(String username, String rawPassword, String ipv4/* <-- IP detectada automáticamente */) {
         return usuarioRepository.findByUsername(username)
                 .filter(u -> encoder.matches(rawPassword, u.getPassword()))
                 .map(u -> {

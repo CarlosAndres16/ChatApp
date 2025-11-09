@@ -50,18 +50,21 @@ public class MessageService {
 
     @Transactional
     public void sendToGroup(Usuario from, Grupo grupo, String text) {
-        // Entrega en tiempo real a conectados, persiste uno-a-uno para desconectados
+        // Entrega en tiempo real a conectados, persiste para desconectados
         List<GrupoMiembro> miembros = grupoMiembroRepository.findByGrupo(grupo);
         for (GrupoMiembro gm : miembros) {
             Usuario u = gm.getUsuario();
-            if (u.getId().equals(from.getId())) continue;
+            if (u.getId().equals(from.getId())) continue; // no enviar al propio emisor
+
             if (presenceService.isActive(u.getUsername())) {
+                // Enviar mensaje en tiempo real con groupId
                 presenceService.safeSend(u.getUsername(), json(new WsMsg("MSG", from.getUsername(), text, grupo.getId())));
             } else {
+                // Guardar mensaje pendiente asociado al grupo
                 Mensaje m = new Mensaje();
                 m.setDeUsuario(from);
-                m.setParaUsuario(u);
-                m.setTexto("[g:" + grupo.getNombre() + "] " + text);
+                m.setParaGrupo(grupo); // <- asignar grupo correctamente
+                m.setTexto(text);       
                 m.setTsCreado(Instant.now());
                 m.setEntregado(false);
                 mensajeRepository.save(m);
@@ -72,18 +75,34 @@ public class MessageService {
     @Transactional
     public long deliverPending(Usuario user) {
         long delivered = 0;
-        List<Mensaje> pend = mensajeRepository.findTop100ByParaUsuarioAndEntregadoFalseOrderByTsCreadoAsc(user);
-        for (Mensaje m : pend) {
-            presenceService.safeSend(user.getUsername(), json(new WsMsg("MSG", m.getDeUsuario().getUsername(), m.getTexto(), m.getParaGrupo() != null ? m.getParaGrupo().getId() : null)));
+
+        // Mensajes directos pendientes
+        List<Mensaje> pendUsuarios = mensajeRepository.findTop100ByParaUsuarioAndEntregadoFalseOrderByTsCreadoAsc(user);
+        for (Mensaje m : pendUsuarios) {
+            presenceService.safeSend(user.getUsername(),
+                    json(new WsMsg("MSG", m.getDeUsuario().getUsername(), m.getTexto(), null)));
             m.setEntregado(true);
             mensajeRepository.save(m);
             delivered++;
         }
+
+        // Mensajes de grupo pendientes
+        List<Mensaje> pendGrupos = mensajeRepository.findTop100PendingGroupMessages(user);
+        for (Mensaje m : pendGrupos) {
+            presenceService.safeSend(user.getUsername(),
+                    json(new WsMsg("MSG", m.getDeUsuario().getUsername(), m.getTexto(), m.getParaGrupo().getId())));
+            m.setEntregado(true);
+            mensajeRepository.save(m);
+            delivered++;
+        }
+
         return delivered;
     }
 
     public long pendingCount(Usuario user) {
-        return mensajeRepository.countByParaUsuarioAndEntregadoFalse(user);
+        long direct = mensajeRepository.countByParaUsuarioAndEntregadoFalse(user);
+        long grupal = mensajeRepository.countPendingGroupMessages(user);
+        return direct + grupal;
     }
 
     private String json(Object o) {
@@ -92,4 +111,3 @@ public class MessageService {
 
     public record WsMsg(String type, String from, String text, Long groupId) {}
 }
-

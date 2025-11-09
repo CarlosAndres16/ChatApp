@@ -18,7 +18,7 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api/groups")
 public class GroupController {
-    private final AuthService authService;
+    private final AuthService authService;  
     private final GrupoRepository grupoRepository;
     private final GrupoMiembroRepository grupoMiembroRepository;
     private final UsuarioRepository usuarioRepository;
@@ -30,18 +30,32 @@ public class GroupController {
         this.usuarioRepository = usuarioRepository;
     }
 
-    @GetMapping
-    public ResponseEntity<?> list(@RequestHeader("X-Auth") @NotBlank String token) {
-        return authService.byToken(token).map(u -> {
-            List<GrupoMiembro> ms = grupoMiembroRepository.findByUsuario(u);
-            List<GroupDtos.GroupRes> out = ms.stream().map(m -> {
+@GetMapping
+public ResponseEntity<?> list(@RequestHeader("X-Auth") @NotBlank String token) {
+    return authService.byToken(token).map(u -> {
+        // Buscar los grupos del usuario
+        List<GrupoMiembro> ms = grupoMiembroRepository.findByUsuario(u);
+
+        // Mapear a DTO incluyendo los miembros
+        List<GroupDtos.GroupRes> out = ms.stream()
+            .map(m -> {
+                Grupo g = m.getGrupo();
                 GroupDtos.GroupRes r = new GroupDtos.GroupRes();
-                r.id = m.getGrupo().getId(); r.nombre = m.getGrupo().getNombre();
+                r.id = g.getId();
+                r.nombre = g.getNombre();
+
+                // obtener miembros del grupo
+                List<String> miembros = grupoMiembroRepository.findByGrupo(g).stream()
+                        .map(gm -> gm.getUsuario().getUsername())
+                        .collect(Collectors.toList());
+                r.miembros = miembros;
+
                 return r;
             }).collect(Collectors.toList());
-            return ResponseEntity.ok(out);
-        }).orElse(ResponseEntity.status(401).build());
-    }
+
+        return ResponseEntity.ok(out);
+    }).orElse(ResponseEntity.status(401).build());
+}
 
     @PostMapping
     public ResponseEntity<?> create(@RequestHeader("X-Auth") @NotBlank String token, @RequestBody GroupDtos.CreateGroupReq req) {
